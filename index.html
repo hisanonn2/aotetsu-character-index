@@ -905,12 +905,13 @@ if (!ep.hist) return "";
 const bg = HIST_SHEET_COLORS[ep.hk[0]] || NO_FILL;
 return `<span class="hist" style="background:${bg}">${highlight(ep.hist, tokens)}</span>`;
 }
-/* 巻見出しの隣のラベル: その巻の話が収録されている Histories 巻を、
-番号バッジと同じ形・同じ塗りで並べる（青春鉄道4 → Histories2 と 3
-のように跨る巻は両方）。番号バッジの意味がこれで分かる。未収録の
-巻には付けない。 */
-function histVolLabels(vol, tokens) {
-const keys = volHistKeys[vol] || [];
+/* 巻見出しの隣のラベル: その見出しの下に続く検索結果の話が収録
+されている Histories 巻だけを、番号バッジと同じ形・同じ塗りで並べる
+（青春鉄道4 → Histories2 と 3 のように跨る巻は、結果に両方含まれる
+ときだけ両方）。番号バッジの意味がこれで分かる。未収録の話だけの
+見出しには付けない。 */
+function histVolLabels(vol, runKeys, tokens) {
+const keys = (volHistKeys[vol] || []).filter(k => runKeys.includes(k));
 if (!keys.length) return "";
 const labels = keys.map(k => {
 const bg = HIST_SHEET_COLORS[k] || NO_FILL;
@@ -967,7 +968,7 @@ if (na) return -1;
 if (nb) return 1;
 return a < b? -1: 1;
 });
-/* 巻見出しラベルは絞り込み結果ではなく巻全体で集計し、histList 順に並べる */
+/* 巻見出しラベルは histList 順に並べる（表示する分は検索結果で絞る） */
 for (const vol in volHistKeys) {
 volHistKeys[vol].sort((a, b) => histList.indexOf(a) - histList.indexOf(b));
 }
@@ -1138,9 +1139,15 @@ const ep = data.eps[shown[pos]];
    下に続く話数（古い順・新しい順では巻の合計と一致する） */
 if (pos === 0 || ep.vol!== data.eps[shown[pos - 1]].vol) {
 let run = 0;
-for (let j = pos; j < idxs.length && data.eps[idxs[j]].vol === ep.vol; j++) run++;
+const runKeys = [];
+for (let j = pos; j < idxs.length && data.eps[idxs[j]].vol === ep.vol; j++) {
+run++;
+for (const k of data.eps[idxs[j]].hk) {
+if (!runKeys.includes(k)) runKeys.push(k);
+}
+}
 html += `<div class="sec-head"><span class="plate" style="border-bottom-color:${volColor(ep.vol)}">${highlight(volLabel(ep.vol), tokens)}</span>`
-+ histVolLabels(ep.vol, tokens)
++ histVolLabels(ep.vol, runKeys, tokens)
 + `<span class="cnt">${run}話</span></div>`;
 }
 html += epHTML(ep, tokens);
@@ -1227,8 +1234,7 @@ if (!idxs.length) {
 const orCount = (charN >= 2 && state.mode === "and")? filteredEps("or").length: 0;
 $("results").innerHTML = `<div class="empty"><b>該当する話がありません</b>`
 + (orCount > 0
-? `選んだ${charN}キャラ全員がそろう話はありませんでした。<br>`
-+ `<button type="button" data-switch-or="1">「誰かが登場」に切り替える（${orCount}話）</button>`
+? `<button type="button" data-switch-or="1">「誰かが登場」に切り替える（${orCount}話）</button>`
 : "条件を減らすか、リセットしてみてください。")
 + `</div>`;
 } else {
