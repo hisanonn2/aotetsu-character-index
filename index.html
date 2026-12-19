@@ -238,6 +238,7 @@ padding:5px 9px 5px 13px;min-height:37px;font-size:13px;font-weight:700;
 .selchip span{opacity:.75;margin-left:5px;padding:0 3px}
 .moderow{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:12px}
 .modehint{font-size:12.5px;color:var(--sub)}
+.modehint:empty{display:none}
 .seg button:disabled{opacity:.38;cursor:default}
 .pickerbar{
 position:fixed;left:50%;transform:translateX(-50%);z-index:50;
@@ -1258,9 +1259,7 @@ $("modeAnd").disabled = charN < 2;
 $("modeOr").disabled = charN < 2;
 $("modeHint").textContent =
 charN === 0? "キャラを2人以上選ぶと、「全員登場」と「誰か登場」を切り替えられます":
-charN === 1? "1人だけのときは、どちらでも同じ話が出ます":
-state.mode === "or"? `選んだ${charN}人のうち、誰か1人でも出る話を表示中`:
-`選んだ${charN}人全員が出る話だけを表示中`;
+charN === 1? "1人だけのときは、どちらでも同じ話が出ます": "";
 setPressed($("viewList"), state.view === "list");
 setPressed($("viewMatrix"), state.view === "matrix");
 $("sortSel").value = state.sort;
