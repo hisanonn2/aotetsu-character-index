@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://docs.google.com https://*.googleusercontent.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; upgrade-insecure-requests" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="data:," />
@@ -1258,8 +1259,7 @@ setPressed($("modeOr"), state.mode === "or");
 $("modeAnd").disabled = charN < 2;
 $("modeOr").disabled = charN < 2;
 $("modeHint").textContent =
-charN === 0? "キャラを2人以上選ぶと、「全員登場」と「誰か登場」を切り替えられます":
-charN === 1? "1人だけのときは、どちらでも同じ話が出ます": "";
+charN === 0? "キャラを2人以上選ぶと、「全員登場」と「誰か登場」を切り替えられます": "";
 setPressed($("viewList"), state.view === "list");
 setPressed($("viewMatrix"), state.view === "matrix");
 $("sortSel").value = state.sort;
