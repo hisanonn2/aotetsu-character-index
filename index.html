@@ -1108,7 +1108,9 @@ for (const i of idxs) groupCount[data.eps[i].vol] = (groupCount[data.eps[i].vol]
 let html = "", lastVol = null;
 for (const i of idxs.slice(0, shownCount)) {
 const ep = data.eps[i];
-if (state.sort === "sheet" && ep.vol!== lastVol) {
+/* 古い順・新しい順はどちらも巻ごとに固まるので巻見出しを出す。
+   多い順は巻が入り混じるため見出しは出さない */
+if (state.sort!== "many" && ep.vol!== lastVol) {
 lastVol = ep.vol;
 html += `<div class="sec-head"><span class="plate" style="border-bottom-color:${volColor(ep.vol)}">${highlight(ep.vol, tokens)}</span>`
 + histVolLabels(ep.vol, tokens)
