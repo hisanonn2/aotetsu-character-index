@@ -497,8 +497,8 @@ html{scroll-behavior:auto}
 
     <div class="moderow">
       <span class="seg" role="group" aria-label="複数キャラの条件">
-        <button type="button" id="modeAnd" aria-pressed="true">全員登場</button>
-        <button type="button" id="modeOr" aria-pressed="false">誰か登場</button>
+        <button type="button" id="modeAnd" aria-pressed="true">全員が登場</button>
+        <button type="button" id="modeOr" aria-pressed="false">誰かが登場</button>
       </span>
       <span class="modehint" id="modeHint"></span>
     </div>
@@ -673,7 +673,7 @@ q: "", /* キーワード検索 */
 vol: "", /* 巻・年度フィルター（単一選択、"" = すべて） */
 hist: "", /* Histories フィルター（"" = すべて、"all" = 収録分すべて） */
 chars: {}, /* 選択中キャラ { キャラ番号: true} */
-mode: "and", /* 複数キャラの条件: "and" 全員登場 / "or" 誰か登場 */
+mode: "and", /* 複数キャラの条件: "and" 全員が登場 / "or" 誰かが登場 */
 sort: "sheet", /* "sheet" 古い順 / "rev" 新しい順 / "many" 選択したキャラが多い順 */
 view: "list" /* "list" 一覧 / "matrix" 早見表（マトリクス） */
 };
@@ -1159,7 +1159,7 @@ const open = $("picker").classList.contains("open");
 $("pickerBar").hidden =!(open && n > 0);
 if (n > 0) {
 $("pickerBarText").textContent = `${n}人選択中`
-+ (n >= 2? `（${state.mode === "or"? "誰か登場": "全員登場"}）`: "")
++ (n >= 2? `（${state.mode === "or"? "誰かが登場": "全員が登場"}）`: "")
 + `・${lastResultCount}話`;
 }
 }
@@ -1194,12 +1194,12 @@ if (idxs.length > shownCount) notes.push(`先頭${shownCount}話を表示中`);
 $("resultNote").textContent = notes.join("／");
 
 if (!idxs.length) {
-/* 全員登場で0話なら、「誰か登場」への切り替えを提案する */
+/* 全員が登場で0話なら、「誰かが登場」への切り替えを提案する */
 const orCount = (charN >= 2 && state.mode === "and")? filteredEps("or").length: 0;
 $("results").innerHTML = `<div class="empty"><b>該当する話がありません</b>`
 + (orCount > 0
 ? `選んだ${charN}人全員がそろう話はありませんでした。<br>`
-+ `<button type="button" data-switch-or="1">「誰か登場」に切り替える（${orCount}話）</button>`
++ `<button type="button" data-switch-or="1">「誰かが登場」に切り替える（${orCount}話）</button>`
 : "条件を減らすか、リセットしてみてください。")
 + `</div>`;
 } else {
@@ -1259,7 +1259,7 @@ setPressed($("modeOr"), state.mode === "or");
 $("modeAnd").disabled = charN < 2;
 $("modeOr").disabled = charN < 2;
 $("modeHint").textContent =
-charN === 0? "キャラを2人以上選ぶと、「全員登場」と「誰か登場」を切り替えられます": "";
+charN === 0? "キャラを2人以上選ぶと、「全員が登場」と「誰かが登場」を切り替えられます": "";
 setPressed($("viewList"), state.view === "list");
 setPressed($("viewMatrix"), state.view === "matrix");
 $("sortSel").value = state.sort;
@@ -1337,8 +1337,8 @@ if (allSel) delete state.chars[i];
 else state.chars[i] = true;
 }
 /* グループ丸ごと選択は「全員そろう話」より「誰か出る話」のつもりが
-ほとんど（例: 西武鉄道14人）なので「誰か登場」に切り替える。
-「全員登場」ボタンで戻せて、話数の変化も見える */
+ほとんど（例: 西武鉄道14人）なので「誰かが登場」に切り替える。
+「全員が登場」ボタンで戻せて、話数の変化も見える */
 if (!allSel && members.length >= 2) state.mode = "or";
 update();
 }
