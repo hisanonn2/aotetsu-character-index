@@ -478,7 +478,7 @@ footer a{color:#9be7ff;font-weight:700;padding:6px 2px;text-underline-offset:3px
     <h1>青鉄登場キャラ早見表</h1>
     <p class="lead">『青春鉄道』の各話に、どのキャラが登場するかの一覧です</p>
     <div class="syncbar">
-      <span id="syncStatus"><span class="dot loading"></span>スプレッドシートと同期中…</span>
+      <span id="syncStatus" role="status"><span class="dot loading"></span>スプレッドシートと同期中…</span>
       <button type="button" id="reloadBtn">再取得</button>
       <a href="https://docs.google.com/spreadsheets/d/1cJzShYBuElNxHzpI-zfoEkL1VkybpuUe8j0CevBZsRM/edit#gid=1003293882" target="_blank" rel="noopener">元スプレッドシートを開く</a>
     </div>
@@ -525,7 +525,7 @@ footer a{color:#9be7ff;font-weight:700;padding:6px 2px;text-underline-offset:3px
       <div class="pickerhead">
         <label class="psearch">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-          <input id="charQ" type="search" placeholder="キャラ名で探す" autocomplete="off" enterkeyhint="search">
+          <input id="charQ" type="search" placeholder="キャラ名で探す" aria-label="キャラ名で探す" autocomplete="off" enterkeyhint="search">
         </label>
         <button type="button" class="pickerclose" aria-label="キャラ選択を閉じる">閉じる</button>
       </div>
@@ -549,7 +549,7 @@ footer a{color:#9be7ff;font-weight:700;padding:6px 2px;text-underline-offset:3px
   </section>
 
   <div class="resultbar" id="resultBar">
-    <span class="big" id="resultCount"></span>
+    <span class="big" id="resultCount" aria-live="polite"></span>
     <span class="note" id="resultNote"></span>
   </div>
 
@@ -693,6 +693,11 @@ const state = {
 };
 let shownCount = PAGE_INITIAL;
 let lastResultCount = 0;
+/* 共有リンクのキャラ指定のうち、今のデータでは見つからなかった分。
+最新データ取得前は、写しに無くても最新にだけ居る可能性があるので捨てずに
+保持し、データが差し替わるたびに探し直す（ハッシュにも残す） */
+let pendingCharSpecs = [];
+let liveDataApplied = false; /* シートの最新データを一度でも反映したか */
 
 function $(id) { return document.getElementById(id);}
 function selectedKeys() { return Object.keys(state.chars).map(Number);}
@@ -1017,7 +1022,8 @@ function filteredEps(modeOverride) {
   return out;
 }
 function hasFilter() {
-  return Boolean(state.q || state.hist || state.vol || selectedCount());
+  return Boolean(state.q || state.hist || state.vol || selectedCount() || pendingCharSpecs.length
+    || state.mode !== "and" || state.view !== "list" || state.sort !== "sheet");
 }
 function selectedInEp(ep) {
   let n = 0;
@@ -1157,7 +1163,7 @@ function renderMatrix(idxs, tokens) {
     else catSpans.push({ cat, n: 1});
   }
   const catRow = catSpans.map(s =>
-    `<th colspan="${s.n}" style="background:${catColor[s.cat]};color:${inkOn(catColor[s.cat])}">${highlight(s.cat, tokens)}</th>`
+    `<th scope="col" colspan="${s.n}" style="background:${catColor[s.cat]};color:${inkOn(catColor[s.cat])}">${highlight(s.cat, tokens)}</th>`
   ).join("");
   /* 列見出しは「（」以降を改行禁止にして、折り返すときは「（」の前で切る */
   const nameHTML = name => {
@@ -1167,7 +1173,7 @@ function renderMatrix(idxs, tokens) {
       + `<span class="paren">${highlight(name.slice(at), tokens)}</span>`;
   };
   const nameRow = cols.map(i =>
-    `<th><span class="vname">${nameHTML(data.chars[i].name)}</span></th>`
+    `<th scope="col"><span class="vname">${nameHTML(data.chars[i].name)}</span></th>`
   ).join("");
   const rows = idxs.slice(0, shownCount).map(ei => {
     const ep = data.eps[ei];
@@ -1184,7 +1190,7 @@ function renderMatrix(idxs, tokens) {
       + cells + `</tr>`;
   }).join("");
   return `<div class="matrix-wrap"><table class="matrix"><thead>`
-    + `<tr class="catrow"><th class="rowhead" rowspan="2">名前</th>${catRow}</tr>`
+    + `<tr class="catrow"><th class="rowhead" scope="col" rowspan="2">名前</th>${catRow}</tr>`
     + `<tr class="namerow">${nameRow}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function updatePickerBar() {
@@ -1249,13 +1255,76 @@ function renderResults() {
   updatePickerBar();
 }
 
-/* ---- 状態 ⇄ URLハッシュ（絞り込み条件をリンクで共有できる） ---- */
+/* ---- 状態 ⇄ URLハッシュ（絞り込み条件をリンクで共有できる） ----
+キャラ選択は「番号:キャラ名」で持つ（例 c=12:中央線（中央本線）,34:成田線）。
+シート途中にキャラが追加されて番号がずれても、開いたときに番号の名前が
+合わなければ名前で探し直すので、過去のリンクが正しいキャラを開ける。
+名前だけの指定にしないのは、番号が合っていれば同名キャラが居ても
+元のキャラを指せるため。番号だけの旧形式（c=12,34）も従来どおり開ける */
+function encodeCharName(name) {
+  /* 区切り文字だけ符号化し、日本語はそのまま残してリンクを短く読める形に。
+  ブラウザが日本語を %XX に符号化してコピーしても、読む側で戻せる */
+  return String(name).replace(/[%&,=:#+?\/\s]/g, ch => encodeURIComponent(ch));
+}
+function decodeCharName(s) {
+  try { return decodeURIComponent(s); } catch (e) { return s; }
+}
+function parseCharSpecs(val) {
+  const parse = v => {
+    const specs = [];
+    for (const x of v.split(",")) {
+      const m = x.match(/^(\d+)(?::([\s\S]*))?$/);
+      if (!m) continue;
+      const name = m[2]? decodeCharName(m[2]): "";
+      specs.push({ index: +m[1], name: name || null });
+    }
+    return specs;
+  };
+  const specs = parse(val);
+  /* ハッシュ全体が符号化されて区切りまで %2C 等になったリンクも読む */
+  if (!specs.length && val.includes("%")) {
+    try { return parse(decodeURIComponent(val)); } catch (e) { /* そのまま返す */ }
+  }
+  return specs;
+}
+/* 番号＋名前の指定を今のデータで解決する。番号の名前が合えばその番号、
+合わなければ名前で探し直す。名前が見つからなければ unresolved に残し、
+呼び出し側が保持するか落とすか決める（改名・削除されたキャラは落とす）。
+旧形式（名前なし）は番号のまま、範囲外だけ unresolved */
+function resolveCharSpecs(specs) {
+  const selected = {}, unresolved = [];
+  if (!data) return { selected, unresolved: specs.slice() };
+  const byName = {};
+  data.chars.forEach((ch, i) => { if (!(ch.name in byName)) byName[ch.name] = i; });
+  for (const spec of specs) {
+    if (spec.name) {
+      if (data.chars[spec.index] && data.chars[spec.index].name === spec.name) {
+        selected[spec.index] = true;
+      } else if (spec.name in byName) {
+        selected[byName[spec.name]] = true;
+      } else {
+        unresolved.push(spec);
+      }
+    } else if (spec.index < data.chars.length) {
+      selected[spec.index] = true;
+    } else {
+      unresolved.push(spec);
+    }
+  }
+  return { selected, unresolved };
+}
 function writeHash() {
   const p = [];
   if (state.q) p.push("q=" + encodeURIComponent(state.q));
   if (state.vol) p.push("v=" + encodeURIComponent(state.vol));
   if (state.hist) p.push("h=" + encodeURIComponent(state.hist));
-  const c = Object.keys(state.chars);
+  const c = selectedKeys().map(i => data && data.chars[i]
+    ? i + ":" + encodeCharName(data.chars[i].name)
+    : String(i));
+  /* まだ解決できていない指定もリンクに残し、開き直しても失わない */
+  for (const spec of pendingCharSpecs) {
+    c.push(spec.index + (spec.name? ":" + encodeCharName(spec.name): ""));
+  }
   if (c.length) p.push("c=" + c.join(","));
   if (state.mode === "or") p.push("m=or");
   if (state.view === "matrix") p.push("view=matrix");
@@ -1273,13 +1342,24 @@ function readHash() {
       else if (k === "v") state.vol = canonVol(decodeURIComponent(val.split(",")[0]));
       else if (k === "h") state.hist = decodeURIComponent(val);
       else if (k === "c") {
-        for (const x of val.split(",")) if (/^\d+$/.test(x)) state.chars[+x] = true;
+        const r = resolveCharSpecs(parseCharSpecs(val));
+        Object.assign(state.chars, r.selected);
+        /* 最新データ取得前は、写しに無いキャラも捨てずに保持して
+        最新データで探し直す。取得済みなら名前が無い＝改名・削除として落とす */
+        if (!liveDataApplied) pendingCharSpecs = pendingCharSpecs.concat(r.unresolved);
       }
       else if (k === "m" && val === "or") state.mode = "or";
       else if (k === "view" && val === "matrix") state.view = "matrix";
       else if (k === "s" && (val === "rev" || val === "many")) state.sort = val;
     } catch (e) { /* 壊れたハッシュは無視 */}
   }
+}
+/* 全状態を初期値に戻す（リセットと、ハッシュ変更時の読み直しの前段） */
+function resetState() {
+  state.q = ""; state.vol = ""; state.hist = ""; state.chars = {};
+  pendingCharSpecs = [];
+  state.mode = "and"; state.sort = "sheet"; state.view = "list";
+  $("charQ").value = "";
 }
 
 /* ---- 全体同期: 状態から画面とハッシュを描き直す ---- */
@@ -1308,11 +1388,14 @@ function update() {
   syncUI();
 }
 function toggleChar(i) {
+  /* 自分で選び直したら、リンク由来の未解決指定は引き継がない */
+  pendingCharSpecs = [];
   if (state.chars[i]) delete state.chars[i];
   else state.chars[i] = true;
   update();
 }
 function toggleCategory(cat) {
+  pendingCharSpecs = [];
   const members = catMembers[cat] || [];
   const allSel = members.every(i => state.chars[i]);
   for (const i of members) {
@@ -1334,7 +1417,17 @@ $("q").addEventListener("input", () => {
 });
 $("charQ").addEventListener("input", renderCharPicker);
 $("clearBtn").addEventListener("click", () => {
-  state.q = ""; state.vol = ""; state.hist = ""; state.chars = {}; state.mode = "and";
+  clearTimeout(qTimer); /* 入力直後の遅延反映がリセット後に上書きしないように */
+  resetState();
+  update();
+});
+/* ページを開いたままハッシュが変わったら（共有リンクの貼り直し・戻る/進む）、
+いったん全状態を初期値に戻してから読み直す。消えた条件が残らないように。
+writeHash は replaceState なので、このイベントは発火しない（ループしない） */
+window.addEventListener("hashchange", () => {
+  clearTimeout(qTimer);
+  resetState();
+  readHash();
   update();
 });
 
@@ -1356,6 +1449,10 @@ document.querySelectorAll(".pickerclose").forEach(btn => {
 $("pickerBarBtn").addEventListener("click", () => {
   closePicker(false);
   $("resultBar").scrollIntoView({ behavior: "smooth", block: "start"});
+});
+/* ピッカーが開いているときは Escape で閉じて、開閉ボタンへフォーカスを戻す */
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("picker").classList.contains("open")) closePicker(true);
 });
 
 /* 切り替えボタンとプルダウンは、状態を1つ書き換えて描き直すだけ */
@@ -1392,9 +1489,31 @@ document.addEventListener("click", e => {
 function setSync(cls, msg) {
   $("syncStatus").innerHTML = `<span class="dot ${cls}"></span>${esc(msg)}`;
 }
-function applyData(d) {
+function applyData(d, isLive) {
+  /* データ差し替え（写し→最新、再取得）では、選択中キャラを名前で
+  新データへ引き継ぐ。シート途中にキャラが追加されて番号がずれても、
+  選択が隣のキャラへ移らないようにするため。名前が無くなったキャラ
+  （改名・削除）は落とす */
+  const prevNames = data
+    ? selectedKeys().filter(i => data.chars[i]).map(i => data.chars[i].name)
+    : [];
   data = normalizeVols(d);
   rebuildIndexes();
+  const byName = {};
+  data.chars.forEach((ch, i) => { if (!(ch.name in byName)) byName[ch.name] = i; });
+  const next = {};
+  for (const name of prevNames) {
+    if (name in byName) next[byName[name]] = true;
+  }
+  if (pendingCharSpecs.length) {
+    const r = resolveCharSpecs(pendingCharSpecs);
+    Object.assign(next, r.selected);
+    /* 最新データでも見つからなければ改名・削除として落とす。
+    写しの段階では最新にだけ居る可能性があるので保持する */
+    pendingCharSpecs = isLive? []: r.unresolved;
+  }
+  state.chars = next;
+  if (isLive) liveDataApplied = true;
   syncUI();
 }
 function syncStamp(d) {
@@ -1402,12 +1521,16 @@ function syncStamp(d) {
 }
 function fetchSheet() {
   setSync("loading", "スプレッドシートと同期中…");
-  fetch(SHEET_CSV, { cache: "no-store"})
+  /* 応答が返らないまま同期中で固まらないよう、20秒で打ち切って
+  埋め込みスナップショット表示＋取得失敗メッセージに切り替える */
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  fetch(SHEET_CSV, { cache: "no-store", signal: ctrl.signal})
     .then(r => { if (!r.ok) throw new Error(r.status); return r.text();})
     .then(text => {
       const d = sheetToData(parseCSV(text));
       if (!d) throw new Error("parse");
-      applyData(d);
+      applyData(d, true);
       setSync("", `最新データ取得済み（${syncStamp(new Date())}）・全${d.eps.length}話／${d.chars.length}キャラ`);
     })
     .catch(() => {
@@ -1417,7 +1540,8 @@ function fetchSheet() {
         setSync("stale", "データを取得できませんでした。再取得ボタンを押してください");
         $("results").innerHTML = `<div class="empty"><b>データを読み込めませんでした</b>通信環境を確認して「再取得」を押してください。</div>`;
       }
-    });
+    })
+    .finally(() => clearTimeout(timer));
 }
 $("reloadBtn").addEventListener("click", fetchSheet);
 
