@@ -1211,6 +1211,8 @@ function resultNotes(idxs, charN) {
     notes.push(charN
       ? "選択したキャラが多く登場する順"
       : "キャラを選ぶと、選択したキャラが多く登場する順に並びます");
+  } else {
+    notes.push(state.sort === "rev" ? "新しい順" : "古い順");
   }
   if (state.view === "matrix") {
     notes.push(charN
